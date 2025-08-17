@@ -1,18 +1,7 @@
 import { useState } from 'react'
 
-// Mock data for demonstration
-const mockTrackingData = {
-  trackingNumber: '',
-  status: 'In Transit',
-  lastLocation: 'Sydney, NSW',
-  estimatedDelivery: '2025-08-20',
-  events: [
-    { date: '2025-08-16', location: 'Sydney Facility', status: 'Parcel Received' },
-    { date: '2025-08-17', location: 'In Transit', status: 'On the way to Melbourne' },
-    { date: '2025-08-15', location: 'Origin Post Office', status: 'Package collected from sender' },
-    { date: '2025-08-14', location: 'Processing Centre', status: 'Package processed' }
-  ]
-}
+// API configuration
+const API_BASE_URL = 'http://localhost:3001/api'
 
 function LoadingSpinner() {
   return (
@@ -86,6 +75,14 @@ function TrackingResults({ data }) {
               <p className="text-sm text-gray-600 mt-1">
                 Tracking number: <span className="font-mono font-medium text-gray-900">{data.trackingNumber}</span>
               </p>
+              {data.isSimulated && (
+                <div className="mt-2">
+                  <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                    ⚠️ Simulated Data
+                  </span>
+                  <p className="text-xs text-gray-500 mt-1">This is demo data. Real tracking requires Australia Post integration.</p>
+                </div>
+              )}
             </div>
             <div className="flex items-center">
               <StatusBadge status={data.status} />
@@ -106,7 +103,7 @@ function TrackingResults({ data }) {
                 </div>
                 <div>
                   <p className="text-sm font-medium text-gray-500">Last location</p>
-                  <p className="text-base font-semibold text-gray-900">{data.lastLocation}</p>
+                  <p className="text-base font-semibold text-gray-900">{data.lastLocation || data.currentLocation || 'Not available'}</p>
                 </div>
               </div>
             </div>
@@ -121,12 +118,15 @@ function TrackingResults({ data }) {
                 <div>
                   <p className="text-sm font-medium text-gray-500">Estimated delivery</p>
                   <p className="text-base font-semibold text-gray-900">
-                    {new Date(data.estimatedDelivery).toLocaleDateString('en-AU', { 
-                      weekday: 'long', 
-                      year: 'numeric', 
-                      month: 'long', 
-                      day: 'numeric' 
-                    })}
+                    {data.estimatedDelivery 
+                      ? new Date(data.estimatedDelivery).toLocaleDateString('en-AU', { 
+                          weekday: 'long', 
+                          year: 'numeric', 
+                          month: 'long', 
+                          day: 'numeric' 
+                        })
+                      : 'Not available'
+                    }
                   </p>
                 </div>
               </div>
@@ -217,20 +217,38 @@ function App() {
   const [trackingNumber, setTrackingNumber] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [trackingData, setTrackingData] = useState(null)
+  const [error, setError] = useState(null)
 
   const handleTrack = async () => {
     if (!trackingNumber.trim()) return
 
     setIsLoading(true)
+    setTrackingData(null) // Clear previous results
+    setError(null) // Clear previous errors
     
-    // Simulate API call delay
-    setTimeout(() => {
-      setTrackingData({
-        ...mockTrackingData,
-        trackingNumber
-      })
+    try {
+      // Call the backend API
+      const response = await fetch(`${API_BASE_URL}/track/${encodeURIComponent(trackingNumber.trim())}`)
+      const result = await response.json()
+      
+      if (result.success && result.data.found) {
+        setTrackingData({
+          trackingNumber: result.data.trackingNumber,
+          status: result.data.status,
+          lastLocation: result.data.lastLocation,
+          estimatedDelivery: result.data.estimatedDelivery,
+          events: result.data.events || []
+        })
+      } else {
+        // Handle API errors
+        setError(result.message || 'Tracking number not found. Please check and try again.')
+      }
+    } catch (error) {
+      console.error('Error fetching tracking data:', error)
+      setError('Unable to fetch tracking information. Please check your connection and try again.')
+    } finally {
       setIsLoading(false)
-    }, 1500)
+    }
   }
 
   const handleKeyPress = (e) => {
@@ -312,6 +330,35 @@ function App() {
             </div>
           </div>
         </div>
+
+        {/* Error Display */}
+        {error && !isLoading && (
+          <div className="max-w-2xl mx-auto mb-8">
+            <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+              <div className="flex">
+                <div className="flex-shrink-0">
+                  <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+                  </svg>
+                </div>
+                <div className="ml-3">
+                  <h3 className="text-sm font-medium text-red-800">Tracking Error</h3>
+                  <div className="mt-2 text-sm text-red-700">
+                    <p>{error}</p>
+                  </div>
+                  <div className="mt-3">
+                    <button
+                      onClick={() => setError(null)}
+                      className="text-sm bg-red-100 text-red-800 px-3 py-1 rounded-md hover:bg-red-200 transition-colors"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Information Section */}
         {!trackingData && !isLoading && (
