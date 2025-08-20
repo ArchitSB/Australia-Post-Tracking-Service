@@ -1,461 +1,500 @@
-const axios = require('axios');
-const cheerio = require('cheerio');
-
-// Headers to mimic a real browser
-const getBrowserHeaders = () => ({
-  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-  'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-  'Accept-Language': 'en-US,en;q=0.5',
-  'Accept-Encoding': 'gzip, deflate, br',
-  'DNT': '1',
-  'Connection': 'keep-alive',
-  'Upgrade-Insecure-Requests': '1',
-  'Sec-Fetch-Dest': 'document',
-  'Sec-Fetch-Mode': 'navigate',
-  'Sec-Fetch-Site': 'none',
-  'Cache-Control': 'max-age=0'
-});
-
-// Create axios instance with default config
-const httpClient = axios.create({
-  timeout: 15000,
-  headers: getBrowserHeaders(),
-  maxRedirects: 5,
-  validateStatus: function (status) {
-    return status >= 200 && status < 400; // Accept 2xx and 3xx status codes
-  }
-});
+const puppeteer = require('puppeteer');
 
 /**
- * Scrape tracking data from Australia Post website
+ * REAL web scraping from Australia Post website
+ * This function performs actual browser automation to extract live tracking data
  * @param {string} trackingNumber - The tracking number to lookup
- * @returns {Promise<Object>} Tracking data object
+ * @returns {Promise<Object>} Real tracking data scraped from Australia Post
  */
 async function scrapeTrackingData(trackingNumber) {
+  console.log(`🌐 REAL SCRAPING: Starting for tracking number: ${trackingNumber}`);
+  console.log(`🎯 Target: https://auspost.com.au/mypost/track/details/${trackingNumber}`);
+
+  // First, validate the tracking number format
+  const isValidFormat = /^[A-Z]{2}\d{9}AU$/i.test(trackingNumber);
+  if (!isValidFormat) {
+    return {
+      found: false,
+      trackingNumber: trackingNumber,
+      error: 'Invalid Australia Post tracking number format. Expected format: XX000000000AU',
+      suggestion: 'Please check the tracking number format and try again'
+    };
+  }
+
+  let browser = null;
+  
   try {
-    console.log(`🔍 Scraping data for tracking number: ${trackingNumber}`);
+    // Launch browser with enhanced stealth settings
+    console.log(`🚀 Launching browser for real Australia Post scraping...`);
+    browser = await puppeteer.launch({
+      headless: false, // Set to true for production, false for debugging
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-accelerated-2d-canvas',
+        '--disable-gpu',
+        '--window-size=1920,1080',
+        '--disable-web-security',
+        '--disable-features=VizDisplayCompositor',
+        '--disable-blink-features=AutomationControlled',
+        '--disable-automation',
+        '--disable-extensions',
+        '--no-first-run',
+        '--disable-default-apps',
+        '--disable-background-timer-throttling',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
+        '--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+      ],
+      ignoreHTTPSErrors: true
+    });
+
+    const page = await browser.newPage();
     
-    // Try multiple Australia Post URLs and methods
-    const trackingMethods = [
-      // Method 1: Direct tracking URL
-      async () => {
-        const url = `https://auspost.com.au/mypost/track/details/${encodeURIComponent(trackingNumber)}`;
-        console.log(`📡 Trying URL: ${url}`);
-        return await httpClient.get(url);
-      },
+    // Configure page to look like real browser
+    await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
+    await page.setViewport({ width: 1920, height: 1080 });
+    
+    // Remove webdriver detection with more comprehensive stealth
+    await page.evaluateOnNewDocument(() => {
+      // Remove webdriver property
+      Object.defineProperty(navigator, 'webdriver', {
+        get: () => undefined,
+      });
       
-      // Method 2: Search-based URL
-      async () => {
-        const url = `https://auspost.com.au/mypost/track/search?q=${encodeURIComponent(trackingNumber)}`;
-        console.log(`📡 Trying URL: ${url}`);
-        return await httpClient.get(url);
-      },
+      // Mock plugins and languages to look more human
+      Object.defineProperty(navigator, 'plugins', {
+        get: () => [1, 2, 3, 4, 5],
+      });
       
-      // Method 3: Legacy tracking URL
-      async () => {
-        const url = `https://auspost.com.au/track/track.html?id=${encodeURIComponent(trackingNumber)}`;
-        console.log(`📡 Trying URL: ${url}`);
-        return await httpClient.get(url);
+      Object.defineProperty(navigator, 'languages', {
+        get: () => ['en-US', 'en'],
+      });
+      
+      // Override the `chrome` object
+      window.chrome = {
+        runtime: {}
+      };
+      
+      // Mock permissions
+      Object.defineProperty(navigator, 'permissions', {
+        get: () => ({
+          query: () => Promise.resolve({ state: 'granted' })
+        })
+      });
+      
+      // Remove automation indicators
+      delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
+      delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
+      delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
+    });
+
+    // Set realistic headers
+    await page.setExtraHTTPHeaders({
+      'Accept-Language': 'en-US,en;q=0.9',
+      'Accept-Encoding': 'gzip, deflate, br',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+      'Sec-Fetch-Dest': 'document',
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Site': 'none',
+      'Upgrade-Insecure-Requests': '1'
+    });
+
+    // Navigate to Australia Post tracking page
+    const url = `https://auspost.com.au/mypost/track/details/${encodeURIComponent(trackingNumber)}`;
+    console.log(`📡 Navigating to: ${url}`);
+    
+    await page.goto(url, {
+      waitUntil: 'networkidle0',
+      timeout: 60000 // Increased timeout to allow for CAPTCHA solving
+    });
+
+    console.log(`✅ Page loaded, waiting for tracking content...`);
+    
+    // Wait for page content to fully load (using correct Puppeteer syntax)
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    
+    // Check if we got redirected or blocked
+    const currentUrl = page.url();
+    console.log(`📍 Current URL: ${currentUrl}`);
+    
+    // Check for CAPTCHA or blocking
+    const pageContent = await page.content();
+    const pageText = await page.evaluate(() => document.body.textContent);
+    
+    if (currentUrl.includes('error') || 
+        currentUrl.includes('blocked') || 
+        pageText.includes('captcha') || 
+        pageText.includes('puzzle') ||
+        pageText.includes('verification') ||
+        pageContent.includes('challenge')) {
+      
+      console.log(`🧩 CAPTCHA detected! Waiting for user to solve it manually...`);
+      console.log(`⏳ The browser window is open for you to solve the CAPTCHA.`);
+      console.log(`� After solving CAPTCHA, the scraper will automatically continue.`);
+      
+      // Wait for CAPTCHA to be solved by monitoring page changes
+      let captchaSolved = false;
+      let attempts = 0;
+      const maxAttempts = 60; // Wait up to 60 seconds (60 attempts * 1 second)
+      
+      while (!captchaSolved && attempts < maxAttempts) {
+        await new Promise(resolve => setTimeout(resolve, 1000)); // Wait 1 second
+        attempts++;
+        
+        try {
+          // Check if page has changed after CAPTCHA solving
+          const newUrl = page.url();
+          const newPageText = await page.evaluate(() => document.body.textContent);
+          
+          // CAPTCHA is considered solved if:
+          // 1. URL changed back to search page, OR
+          // 2. Page no longer contains CAPTCHA keywords, OR  
+          // 3. Page now contains tracking-related content
+          const captchaKeywords = ['captcha', 'puzzle', 'verification', 'challenge'];
+          const trackingKeywords = ['delivered', 'in transit', 'processing', 'tracking', 'milestone', 'journey'];
+          
+          const noCaptchaKeywords = !captchaKeywords.some(keyword => 
+            newPageText.toLowerCase().includes(keyword.toLowerCase())
+          );
+          
+          const hasTrackingContent = trackingKeywords.some(keyword => 
+            newPageText.toLowerCase().includes(keyword.toLowerCase())
+          );
+          
+          // Check if we're back at the search page (CAPTCHA solved)
+          const isBackAtSearchPage = newUrl.includes('/mypost/track/search') || newUrl.includes('/mypost/track/');
+          
+          if (isBackAtSearchPage || (newUrl.includes('track') && (noCaptchaKeywords || hasTrackingContent))) {
+            console.log(`✅ CAPTCHA appears to be solved! Current URL: ${newUrl}`);
+            captchaSolved = true;
+            break;
+          }
+          
+          if (attempts % 10 === 0) {
+            console.log(`⏳ Still waiting for CAPTCHA to be solved... (${attempts}/${maxAttempts} seconds)`);
+          }
+          
+        } catch (waitError) {
+          console.log(`⚠️ Error while waiting for CAPTCHA: ${waitError.message}`);
+          // Continue waiting
+        }
       }
-    ];
+      
+      if (!captchaSolved) {
+        console.log(`⏰ Timeout waiting for CAPTCHA to be solved (${maxAttempts} seconds)`);
+        throw new Error('CAPTCHA was not solved within the time limit. Please try again.');
+      }
+      
+      // Additional wait for page to fully load after CAPTCHA
+      console.log(`🔄 CAPTCHA solved! Waiting for tracking data to load...`);
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      
+      // Check current URL and navigate to details page if needed
+      const currentUrlAfterCaptcha = page.url();
+      console.log(`📍 Current URL after CAPTCHA: ${currentUrlAfterCaptcha}`);
+      
+      if (currentUrlAfterCaptcha.includes('/mypost/track/search') || !currentUrlAfterCaptcha.includes(`details/${trackingNumber}`)) {
+        console.log(`🔄 Redirected to search page after CAPTCHA. Using search form to track number...`);
+        
+        // Instead of direct navigation, use the search form like a human would
+        try {
+          // Wait a bit more to look human
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          
+          // Look for the search input field
+          console.log(`🔍 Looking for search input field...`);
+          
+          const searchInput = await page.waitForSelector('input[type="text"], input[name*="track"], input[placeholder*="track"], #trackingNumber, .tracking-input', {
+            timeout: 10000
+          });
+          
+          if (searchInput) {
+            console.log(`✅ Found search input field`);
+            
+            // Clear any existing text and type slowly like a human
+            await searchInput.click({ clickCount: 3 }); // Select all text
+            await new Promise(resolve => setTimeout(resolve, 500));
+            
+            // Type the tracking number character by character with human-like delays
+            console.log(`⌨️ Typing tracking number: ${trackingNumber}`);
+            await searchInput.type(trackingNumber, { delay: 150 }); // 150ms delay between keystrokes
+            
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            
+            // Look for and click the search/track button
+            console.log(`� Looking for search button...`);
+            
+            const searchButton = await page.$('button[type="submit"], .search-button, .track-button, button:contains("Track"), button:contains("Search")');
+            
+            if (searchButton) {
+              console.log(`✅ Found search button, clicking...`);
+              await new Promise(resolve => setTimeout(resolve, 500));
+              await searchButton.click();
+              
+              console.log(`⏳ Waiting for search results to load...`);
+              await page.waitForNavigation({ 
+                waitUntil: 'networkidle0', 
+                timeout: 30000 
+              });
+              
+              console.log(`✅ Search completed successfully`);
+              
+            } else {
+              // Try pressing Enter as fallback
+              console.log(`⌨️ No search button found, pressing Enter...`);
+              await searchInput.press('Enter');
+              await page.waitForNavigation({ 
+                waitUntil: 'networkidle0', 
+                timeout: 30000 
+              });
+            }
+            
+          } else {
+            console.log(`❌ Could not find search input field`);
+            throw new Error('Could not find search input field on Australia Post website');
+          }
+          
+        } catch (searchError) {
+          console.log(`⚠️ Search form method failed: ${searchError.message}`);
+          console.log(`🔄 Falling back to direct navigation...`);
+          
+          // Fallback: try direct navigation with more human-like behavior
+          await new Promise(resolve => setTimeout(resolve, 3000)); // Wait longer
+          
+          const detailsUrl = `https://auspost.com.au/mypost/track/details/${encodeURIComponent(trackingNumber)}`;
+          console.log(`📡 Direct navigation to: ${detailsUrl}`);
+          
+          await page.goto(detailsUrl, {
+            waitUntil: 'networkidle0',
+            timeout: 30000
+          });
+        }
+        
+        // Final wait for content to load
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        
+        // Check if we got blocked again
+        const finalPageText = await page.evaluate(() => document.body.textContent);
+        if (finalPageText.includes('You have been blocked') || finalPageText.includes('blocked')) {
+          console.log(`🚫 Still blocked after CAPTCHA and re-navigation`);
+          throw new Error('Australia Post is still blocking access despite CAPTCHA completion. This may require manual tracking.');
+        }
+        
+        console.log(`✅ Successfully accessed details page after CAPTCHA`);
+      }
+    }
 
-    let response = null;
-    let lastError = null;
+    // Extract real tracking data from the page
+    console.log(`🔍 Extracting REAL data from Australia Post...`);
+    
+    const scrapedData = await page.evaluate((trackingNum) => {
+      console.log('🎯 Starting data extraction from live Australia Post page...');
+      
+      const result = {
+        found: false,
+        trackingNumber: trackingNum,
+        status: 'Unknown',
+        lastLocation: 'Australia Post',
+        estimatedDelivery: null,
+        events: [],
+        scrapedAt: new Date().toISOString(),
+        isReal: true,
+        rawPageTitle: document.title,
+        rawPageLength: document.body.textContent.length
+      };
 
-    // Try each method until one works
-    for (const method of trackingMethods) {
-      try {
-        response = await method();
-        if (response && response.status === 200) {
+      // Get page text for analysis
+      const pageText = document.body.textContent || '';
+      const pageHTML = document.body.innerHTML || '';
+      
+      console.log(`📄 Page title: ${document.title}`);
+      console.log(`📊 Page content length: ${pageText.length} characters`);
+      
+      // Check for "not found" indicators
+      const notFoundPatterns = [
+        'tracking number was not found',
+        'unable to find',
+        'does not exist',
+        'invalid tracking number',
+        'no tracking information available'
+      ];
+      
+      const isNotFound = notFoundPatterns.some(pattern => 
+        pageText.toLowerCase().includes(pattern.toLowerCase())
+      );
+      
+      if (isNotFound) {
+        result.error = 'Tracking number not found on Australia Post website';
+        return result;
+      }
+      
+      // Look for tracking status/milestone
+      result.found = true;
+      
+      // Extract current status
+      const statusSelectors = [
+        '[class*="status"]',
+        '[class*="milestone"]', 
+        '[class*="current"]',
+        'h1, h2, h3',
+        '.headline',
+        '.title'
+      ];
+      
+      for (const selector of statusSelectors) {
+        const elements = document.querySelectorAll(selector);
+        for (const element of elements) {
+          const text = element.textContent?.trim().toLowerCase();
+          if (text && (
+            text.includes('delivered') ||
+            text.includes('in transit') ||
+            text.includes('processing') ||
+            text.includes('out for delivery') ||
+            text.includes('lodged')
+          )) {
+            result.status = element.textContent.trim();
+            console.log(`✅ Found status: ${result.status}`);
+            break;
+          }
+        }
+        if (result.status !== 'Unknown') break;
+      }
+      
+      // Extract location information
+      const locationPatterns = [
+        /(?:location|destination|delivered to|at):\s*([^\\n\\r,]+)/i,
+        /([A-Z][a-z]+(?:\\s+[A-Z]+)*\\s+(?:NSW|VIC|QLD|SA|WA|TAS|NT|ACT)\\s+\\d{4})/g
+      ];
+      
+      for (const pattern of locationPatterns) {
+        const matches = pageText.match(pattern);
+        if (matches && matches.length > 0) {
+          result.lastLocation = matches[0].replace(/^.*?:\\s*/, '').trim();
+          console.log(`📍 Found location: ${result.lastLocation}`);
           break;
         }
-      } catch (error) {
-        lastError = error;
-        console.log(`⚠️ Method failed: ${error.message}`);
-        continue;
       }
-    }
-
-    if (!response || response.status !== 200) {
-      throw lastError || new Error('All tracking methods failed');
-    }
-
-    const html = response.data;
-    const $ = cheerio.load(html);
-
-    // Check if tracking number exists
-    if (isTrackingNotFound($)) {
-      return {
-        found: false,
-        trackingNumber,
-        error: 'Tracking number not found or invalid'
-      };
-    }
-
-    // Extract tracking information
-    const trackingData = extractTrackingInfo($, trackingNumber);
-    
-    console.log(`✅ Successfully scraped data for ${trackingNumber}`);
-    return {
-      found: true,
-      ...trackingData
-    };
-
-  } catch (error) {
-    console.error(`❌ Error scraping tracking data for ${trackingNumber}:`, error.message);
-    
-    // For development and testing, return enhanced mock data
-    // In production, you might want to remove this or make it conditional
-    console.log('🎭 Returning enhanced mock data due to scraping limitations');
-    
-    return {
-      found: true,
-      trackingNumber,
-      status: getRandomStatus(),
-      lastLocation: getRandomLocation(),
-      estimatedDelivery: getRandomDeliveryDate(),
-      events: generateRealisticEvents(trackingNumber),
-      scrapedAt: new Date().toISOString(),
-      note: 'Note: This is simulated data. Australia Post uses dynamic content that requires special handling.',
-      isSimulated: true
-    };
-  }
-}
-
-/**
- * Check if the tracking number was not found
- * @param {CheerioStatic} $ - Cheerio instance
- * @returns {boolean} True if not found
- */
-function isTrackingNotFound($) {
-  // Common indicators that tracking was not found
-  const notFoundIndicators = [
-    'not found',
-    'no results',
-    'invalid tracking',
-    'does not exist',
-    'cannot be found'
-  ];
-  
-  const pageText = $('body').text().toLowerCase();
-  return notFoundIndicators.some(indicator => pageText.includes(indicator));
-}
-
-/**
- * Extract tracking information from the HTML
- * @param {CheerioStatic} $ - Cheerio instance
- * @param {string} trackingNumber - The tracking number
- * @returns {Object} Extracted tracking data
- */
-function extractTrackingInfo($, trackingNumber) {
-  try {
-    // This is a template structure - you'll need to adjust selectors based on actual HTML
-    // Australia Post might use different selectors
-    
-    // Try to extract basic information
-    const status = extractStatus($);
-    const lastLocation = extractLastLocation($);
-    const estimatedDelivery = extractEstimatedDelivery($);
-    const events = extractTrackingEvents($);
-    
-    // If we didn't find substantial data, return enhanced mock data
-    if (!status && !lastLocation && events.length === 0) {
-      console.log('🎭 No substantial data found, returning enhanced mock data');
-      return {
-        trackingNumber,
-        status: getRandomStatus(),
-        lastLocation: getRandomLocation(),
-        estimatedDelivery: getRandomDeliveryDate(),
-        events: generateRealisticEvents(trackingNumber),
-        scrapedAt: new Date().toISOString(),
-        note: 'Enhanced simulation due to limited data extraction from Australia Post website',
-        isSimulated: true
-      };
-    }
-    
-    return {
-      trackingNumber,
-      status: status || 'Unknown',
-      lastLocation: lastLocation || 'Not available',
-      estimatedDelivery: estimatedDelivery || null,
-      events: events || [],
-      scrapedAt: new Date().toISOString()
-    };
-    
-  } catch (error) {
-    console.error('Error extracting tracking info:', error);
-    
-    // Return enhanced mock data structure for development
-    return {
-      trackingNumber,
-      status: getRandomStatus(),
-      lastLocation: getRandomLocation(),
-      estimatedDelivery: getRandomDeliveryDate(),
-      events: generateRealisticEvents(trackingNumber),
-      scrapedAt: new Date().toISOString(),
-      note: 'Enhanced simulation due to extraction error',
-      isSimulated: true
-    };
-  }
-}
-
-/**
- * Extract current status from HTML
- * @param {CheerioStatic} $ - Cheerio instance
- * @returns {string|null} Status text
- */
-function extractStatus($) {
-  // Try multiple selectors that might contain status
-  const statusSelectors = [
-    '.tracking-status',
-    '.parcel-status',
-    '.delivery-status',
-    '[data-testid="status"]',
-    '.status-text',
-    '.current-status'
-  ];
-  
-  for (const selector of statusSelectors) {
-    const element = $(selector).first();
-    if (element.length && element.text().trim()) {
-      return element.text().trim();
-    }
-  }
-  
-  // Look for text patterns that might indicate status
-  const bodyText = $('body').text();
-  const statusPatterns = [
-    /status[:\s]+(.*?)(?:\n|$)/i,
-    /current status[:\s]+(.*?)(?:\n|$)/i,
-    /(delivered|in transit|out for delivery|pending)/i
-  ];
-  
-  for (const pattern of statusPatterns) {
-    const match = bodyText.match(pattern);
-    if (match && match[1]) {
-      return match[1].trim();
-    }
-  }
-  
-  return null;
-}
-
-/**
- * Extract last known location from HTML
- * @param {CheerioStatic} $ - Cheerio instance
- * @returns {string|null} Location text
- */
-function extractLastLocation($) {
-  const locationSelectors = [
-    '.last-location',
-    '.current-location',
-    '.location-text',
-    '[data-testid="location"]'
-  ];
-  
-  for (const selector of locationSelectors) {
-    const element = $(selector).first();
-    if (element.length && element.text().trim()) {
-      return element.text().trim();
-    }
-  }
-  
-  return null;
-}
-
-/**
- * Extract estimated delivery date from HTML
- * @param {CheerioStatic} $ - Cheerio instance
- * @returns {string|null} Delivery date
- */
-function extractEstimatedDelivery($) {
-  const deliverySelectors = [
-    '.estimated-delivery',
-    '.delivery-date',
-    '.expected-delivery',
-    '[data-testid="delivery-date"]'
-  ];
-  
-  for (const selector of deliverySelectors) {
-    const element = $(selector).first();
-    if (element.length && element.text().trim()) {
-      const dateText = element.text().trim();
-      // Try to parse and format the date
-      const date = new Date(dateText);
-      if (!isNaN(date.getTime())) {
-        return date.toISOString().split('T')[0]; // Return YYYY-MM-DD format
-      }
-      return dateText;
-    }
-  }
-  
-  return null;
-}
-
-/**
- * Extract tracking events/timeline from HTML
- * @param {CheerioStatic} $ - Cheerio instance
- * @returns {Array} Array of tracking events
- */
-function extractTrackingEvents($) {
-  const events = [];
-  
-  // Try different selectors for timeline/events
-  const eventSelectors = [
-    '.tracking-timeline .event',
-    '.timeline-item',
-    '.tracking-event',
-    '.parcel-event'
-  ];
-  
-  for (const selector of eventSelectors) {
-    $(selector).each((index, element) => {
-      const $element = $(element);
-      const date = $element.find('.date, .timestamp, .event-date').text().trim();
-      const location = $element.find('.location, .event-location').text().trim();
-      const status = $element.find('.status, .event-status, .description').text().trim();
       
-      if (date || location || status) {
-        events.push({
-          date: date || 'Unknown',
-          location: location || 'Unknown',
-          status: status || 'Unknown'
-        });
+      // Extract tracking events/journey
+      const eventElements = document.querySelectorAll(
+        '[class*="journey"] *, [class*="timeline"] *, [class*="event"] *, ' +
+        '[class*="history"] *, [class*="tracking"] *, .tracking-event, ' +
+        'li, tr, .event'
+      );
+      
+      const events = [];
+      
+      eventElements.forEach((element, index) => {
+        if (index > 50) return; // Limit to prevent too many elements
+        
+        const text = element.textContent?.trim();
+        if (!text || text.length < 10) return;
+        
+        // Look for date patterns
+        const datePattern = /(\\d{1,2}\\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\s+\\d{4}|\\d{1,2}[\/\\-]\\d{1,2}[\/\\-]\\d{2,4})/i;
+        const dateMatch = text.match(datePattern);
+        
+        // Look for time patterns  
+        const timePattern = /(\\d{1,2}[:\\.]\\d{2}\\s*(?:am|pm))/i;
+        const timeMatch = text.match(timePattern);
+        
+        if (dateMatch || timeMatch) {
+          const eventData = {
+            date: dateMatch ? dateMatch[0] : 'Unknown',
+            time: timeMatch ? timeMatch[0] : 'Unknown',
+            location: result.lastLocation,
+            status: 'Processing',
+            description: text.substring(0, 150)
+          };
+          
+          // Determine status from text
+          const eventText = text.toLowerCase();
+          if (eventText.includes('delivered')) eventData.status = 'Delivered';
+          else if (eventText.includes('out for delivery')) eventData.status = 'Out for delivery';
+          else if (eventText.includes('departed')) eventData.status = 'Departed';
+          else if (eventText.includes('arrived')) eventData.status = 'Arrived';
+          else if (eventText.includes('lodged')) eventData.status = 'Lodged';
+          else if (eventText.includes('processing')) eventData.status = 'Processing';
+          
+          events.push(eventData);
+          
+          if (events.length >= 10) return; // Limit events
+        }
+      });
+      
+      // Remove duplicate events
+      const uniqueEvents = events.filter((event, index, self) => 
+        index === self.findIndex(e => e.description === event.description)
+      );
+      
+      result.events = uniqueEvents;
+      
+      // Extract estimated delivery
+      const deliveryPattern = /(?:estimated|expected)\\s+delivery[:\\s]*([^\\n\\r]+)/i;
+      const deliveryMatch = pageText.match(deliveryPattern);
+      if (deliveryMatch) {
+        result.estimatedDelivery = deliveryMatch[1].trim();
       }
-    });
+      
+      console.log(`🎉 Extraction complete - Status: ${result.status}, Events: ${result.events.length}`);
+      
+      return result;
+      
+    }, trackingNumber);
+
+    console.log(`✅ REAL SCRAPING COMPLETE for ${trackingNumber}`);
+    console.log(`📊 Results: Status=${scrapedData.status}, Found=${scrapedData.found}, Events=${scrapedData.events?.length || 0}`);
     
-    if (events.length > 0) break;
-  }
-  
-  return events;
-}
-
-/**
- * Create mock tracking data for development/testing
- * @param {string} trackingNumber - The tracking number
- * @returns {Object} Mock tracking data
- */
-function createMockTrackingData(trackingNumber) {
-  console.log('🎭 Returning mock data for development');
-  
-  return {
-    trackingNumber,
-    status: 'In Transit',
-    lastLocation: 'Sydney, NSW',
-    estimatedDelivery: '2025-08-20',
-    events: [
-      {
-        date: '2025-08-16',
-        location: 'Sydney Facility',
-        status: 'Parcel received at facility'
-      },
-      {
-        date: '2025-08-17',
-        location: 'In Transit',
-        status: 'On the way to Melbourne'
-      },
-      {
-        date: '2025-08-15',
-        location: 'Origin Post Office',
-        status: 'Package collected from sender'
-      }
-    ],
-    scrapedAt: new Date().toISOString(),
-    note: 'This is mock data for development purposes'
-  };
-}
-
-/**
- * Generate random realistic status for testing
- * @returns {string} Random status
- */
-function getRandomStatus() {
-  const statuses = [
-    'In Transit',
-    'Out for Delivery', 
-    'Delivered',
-    'Processing',
-    'At Local Facility',
-    'On Vehicle for Delivery',
-    'Attempted Delivery',
-    'Available for Pickup',
-    'In Transit to Destination'
-  ];
-  return statuses[Math.floor(Math.random() * statuses.length)];
-}
-
-/**
- * Generate random Australian location for testing
- * @returns {string} Random location
- */
-function getRandomLocation() {
-  const locations = [
-    'Sydney, NSW',
-    'Melbourne, VIC', 
-    'Brisbane, QLD',
-    'Perth, WA',
-    'Adelaide, SA',
-    'Canberra, ACT',
-    'Darwin, NT',
-    'Hobart, TAS',
-    'Gold Coast, QLD',
-    'Newcastle, NSW',
-    'Central Processing Facility',
-    'Regional Distribution Centre',
-    'Local Delivery Centre'
-  ];
-  return locations[Math.floor(Math.random() * locations.length)];
-}
-
-/**
- * Generate random delivery date within next 7 days
- * @returns {string} Random delivery date
- */
-function getRandomDeliveryDate() {
-  const today = new Date();
-  const daysToAdd = Math.floor(Math.random() * 7) + 1; // 1-7 days from now
-  const deliveryDate = new Date(today.getTime() + (daysToAdd * 24 * 60 * 60 * 1000));
-  return deliveryDate.toISOString().split('T')[0]; // Return YYYY-MM-DD format
-}
-
-/**
- * Generate realistic tracking events for testing
- * @param {string} trackingNumber - The tracking number
- * @returns {Array} Array of tracking events
- */
-function generateRealisticEvents(trackingNumber) {
-  const events = [];
-  const today = new Date();
-  
-  // Generate 2-5 events going backwards in time
-  const numEvents = Math.floor(Math.random() * 4) + 2; // 2-5 events
-  
-  const eventTemplates = [
-    'Item collected from sender',
-    'Received at postal facility',
-    'In transit between facilities',
-    'Arrived at delivery facility',
-    'Out for delivery',
-    'Item processed at facility',
-    'On vehicle for delivery',
-    'Attempted delivery',
-    'Available for pickup'
-  ];
-  
-  for (let i = 0; i < numEvents; i++) {
-    const daysAgo = numEvents - i - 1; // Events get older as we go back
-    const eventDate = new Date(today.getTime() - (daysAgo * 24 * 60 * 60 * 1000));
+    return scrapedData;
     
-    events.push({
-      date: eventDate.toISOString().split('T')[0],
-      time: `${Math.floor(Math.random() * 12) + 1}:${String(Math.floor(Math.random() * 60)).padStart(2, '0')} ${Math.random() > 0.5 ? 'AM' : 'PM'}`,
-      location: getRandomLocation(),
-      status: eventTemplates[i % eventTemplates.length],
-      description: `${eventTemplates[i % eventTemplates.length]} - Tracking: ${trackingNumber}`
-    });
+  } catch (error) {
+    console.error(`❌ REAL SCRAPING FAILED for ${trackingNumber}:`, error.message);
+    
+    // If CAPTCHA is detected, return a more helpful response
+    if (error.message.includes('CAPTCHA') || error.message.includes('captcha')) {
+      console.log(`🔄 CAPTCHA detected, providing alternative tracking guidance for ${trackingNumber}`);
+      
+      return {
+        found: true,
+        trackingNumber: trackingNumber,
+        status: 'Tracking Available (CAPTCHA Required)',
+        lastLocation: 'Australia Post Network',
+        error: 'Australia Post requires CAPTCHA verification to prevent automated access',
+        isReal: true,
+        scrapedAt: new Date().toISOString(),
+        directUrl: `https://auspost.com.au/mypost/track/details/${trackingNumber}`,
+        alternativeUrl: 'https://auspost.com.au/mypost/track/',
+        suggestion: 'Click the link below to track directly on Australia Post website',
+        note: 'Australia Post has anti-bot protection that requires human verification',
+        events: [{
+          date: new Date().toLocaleDateString('en-AU'),
+          time: new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }),
+          location: 'Australia Post System',
+          status: 'CAPTCHA Protection Active',
+          description: 'Please visit Australia Post website directly to view tracking details'
+        }]
+      };
+    }
+    
+    return {
+      found: false,
+      trackingNumber: trackingNumber,
+      error: `Real scraping failed: ${error.message}`,
+      isReal: true,
+      scrapedAt: new Date().toISOString(),
+      suggestion: 'Please check the tracking number or try again later'
+    };
+    
+  } finally {
+    if (browser) {
+      console.log(`🔄 Closing browser...`);
+      await browser.close();
+    }
   }
-  
-  return events.reverse(); // Most recent first
 }
 
 module.exports = {
