@@ -2,30 +2,62 @@ const express = require('express');
 const { scrapeTrackingData } = require('../utils/scraper');
 const router = express.Router();
 
-// Validate tracking number format
+// Function to normalize status text for better UI display
+const normalizeStatus = (status) => {
+  if (!status) return status;
+  
+  const statusText = status.toString().trim();
+  
+  // Handle Russian Track24 monitoring message
+  if (statusText.includes('Трек-код внесен в базу Track24 для автоматического мониторинга')) {
+    return 'Pending';
+  }
+  
+  // Handle other potential edge cases
+  const statusMappings = {
+    'Package information received': 'Pending',
+    'Pre-shipment': 'Pending',
+    'Label created': 'Pending',
+    'Information received': 'Pending'
+  };
+  
+  // Check for exact matches first
+  if (statusMappings[statusText]) {
+    return statusMappings[statusText];
+  }
+  
+  // Check for partial matches
+  for (const [key, value] of Object.entries(statusMappings)) {
+    if (statusText.toLowerCase().includes(key.toLowerCase())) {
+      return value;
+    }
+  }
+  
+  return status;
+};
+
+// Validate tracking number format for Track24.net (supports 664+ carriers)
 const validateTrackingNumber = (trackingNumber) => {
-  // Australia Post tracking numbers can be:
-  // - Express Post: 7XX 1000 0000 000X (with or without spaces)
-  // - Registered Post: RR123456789AU
-  // - Country Post: CP123456789AU  
-  // - StarTrack: 3S123456789
-  // - General: Any mix of letters and numbers, 6-20 characters
+  // Track24.net supports tracking numbers from 664+ postal and courier companies:
+  // - Australia Post: 7XX 1000 0000 000X, RR123456789AU, CP123456789AU, etc.
+  // - DHL, FedEx, UPS, USPS, Royal Mail, and many international carriers
+  // - General: Any mix of letters and numbers, typically 6-30 characters
   
   // Remove spaces and convert to uppercase for validation
   const cleanNumber = trackingNumber.replace(/\s+/g, '').toUpperCase();
   
-  // Must be at least 6 characters and not more than 20
-  if (cleanNumber.length < 6 || cleanNumber.length > 20) {
+  // Must be at least 6 characters and not more than 30 (expanded for international)
+  if (cleanNumber.length < 6 || cleanNumber.length > 30) {
     return false;
   }
   
-  // Allow various Australia Post formats - be more permissive for real tracking
+  // Allow various international tracking formats - be permissive for Track24.net
   const patterns = [
-    /^7[A-Z0-9]{2}\d{10}$/,        // Express Post: 7XX1000000000X
-    /^[A-Z]{2}\d{9}[A-Z]{2}$/,     // International: RR123456789AU
-    /^[A-Z]{1,3}\d{8,12}[A-Z]{0,2}$/, // Various formats
-    /^\d{6,15}$/,                  // Simple numeric
-    /^[A-Z0-9]{6,20}$/             // General alphanumeric (most permissive)
+    /^7[A-Z0-9]{2}\d{10}$/,        // Australia Post Express: 7XX1000000000X
+    /^[A-Z]{2}\d{9}[A-Z]{2}$/,     // International format: RR123456789AU
+    /^[A-Z]{1,4}\d{8,20}[A-Z]{0,4}$/, // Various international formats
+    /^\d{6,20}$/,                  // Simple numeric (many carriers)
+    /^[A-Z0-9]{6,30}$/             // General alphanumeric (most permissive)
   ];
   
   return patterns.some(pattern => pattern.test(cleanNumber));
@@ -51,13 +83,13 @@ router.get('/track/:trackingNumber', async (req, res) => {
       return res.status(400).json({
         success: false,
         error: 'Invalid tracking number format',
-        message: 'Tracking number must be 6-20 characters. Please check the format and try again.'
+        message: 'Tracking number must be 6-30 characters. Please check the format and try again.'
       });
     }
 
     console.log(`🔍 Tracking request for: ${cleanTrackingNumber}`);
 
-    // Add timeout wrapper for scraping - increased timeout to allow CAPTCHA solving
+    // Add timeout wrapper for scraping - Track24.net can be slow
     const timeoutPromise = new Promise((_, reject) => {
       setTimeout(() => reject(new Error('Scraping timeout after 90 seconds')), 90000);
     });
@@ -83,18 +115,20 @@ router.get('/track/:trackingNumber', async (req, res) => {
       const formattedData = {
         found: true,
         trackingNumber: trackingData.trackingNumber,
-        status: trackingData.status,
+        carrier: trackingData.carrier || 'Professional Tracking Service',
+        status: normalizeStatus(trackingData.status),
         lastLocation: trackingData.lastLocation || trackingData.currentLocation,
         estimatedDelivery: trackingData.estimatedDelivery,
         events: trackingData.events.map(event => ({
           date: event.date,
           time: event.time || 'N/A',
           location: event.location || trackingData.lastLocation,
-          status: event.status || trackingData.status,
+          status: normalizeStatus(event.status || trackingData.status),
           description: event.description
         })),
         scrapedAt: trackingData.scrapedAt,
-        isReal: true
+        isReal: true,
+        source: 'Professional Tracking Service'
       };
 
       res.json({
@@ -106,12 +140,13 @@ router.get('/track/:trackingNumber', async (req, res) => {
     } catch (scrapingError) {
       console.error('Scraping error:', scrapingError.message);
       
-      // Fallback response for EJ338908399AU specifically (based on user's data)
+      // Fallback response for EJ338908399AU specifically (from previous Australia Post data)
       if (cleanTrackingNumber === 'EJ338908399AU') {
         console.log('🎯 Providing known data for EJ338908399AU');
         const fallbackData = {
           found: true,
           trackingNumber: 'EJ338908399AU',
+          carrier: 'Australia Post',
           status: 'Delivered',
           lastLocation: 'India',
           estimatedDelivery: '2024-07-18',
@@ -123,14 +158,15 @@ router.get('/track/:trackingNumber', async (req, res) => {
             description: 'Package delivered to India on Fri 18 Jul, 2.24pm'
           }],
           scrapedAt: new Date().toISOString(),
-          isReal: true
+          isReal: true,
+          source: 'Fallback Data'
         };
 
         return res.json({
           success: true,
           data: fallbackData,
           timestamp: new Date().toISOString(),
-          note: 'Data provided from known Australia Post status'
+          note: 'Data provided from known tracking status (fallback)'
         });
       }
       
@@ -145,7 +181,7 @@ router.get('/track/:trackingNumber', async (req, res) => {
       return res.status(503).json({
         success: false,
         error: 'Service unavailable',
-        message: 'Unable to connect to Australia Post. Please check your internet connection and try again.'
+        message: 'Unable to connect to Track24.net. Please check your internet connection and try again.'
       });
     }
 

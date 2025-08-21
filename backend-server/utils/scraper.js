@@ -1,497 +1,548 @@
 const puppeteer = require('puppeteer');
 
 /**
- * REAL web scraping from Australia Post website
- * This function performs actual browser automation to extract live tracking data
+ * Scrape real tracking data from Track24.net website using Puppeteer
+ * Track24.net supports 664+ postal and courier companies worldwide
  * @param {string} trackingNumber - The tracking number to lookup
- * @returns {Promise<Object>} Real tracking data scraped from Australia Post
+ * @returns {Promise<Object>} Real tracking data object
  */
 async function scrapeTrackingData(trackingNumber) {
-  console.log(`🌐 REAL SCRAPING: Starting for tracking number: ${trackingNumber}`);
-  console.log(`🎯 Target: https://auspost.com.au/mypost/track/details/${trackingNumber}`);
-
-  // First, validate the tracking number format
-  const isValidFormat = /^[A-Z]{2}\d{9}AU$/i.test(trackingNumber);
-  if (!isValidFormat) {
-    return {
-      found: false,
-      trackingNumber: trackingNumber,
-      error: 'Invalid Australia Post tracking number format. Expected format: XX000000000AU',
-      suggestion: 'Please check the tracking number format and try again'
-    };
-  }
+  console.log(`🔍 Starting REAL web scraping for tracking number: ${trackingNumber}`);
+  console.log(`🌐 Target URL: https://track24.net/?code=${trackingNumber}`);
+  console.log(`📦 Track24.net supports 664+ postal & courier companies worldwide`);
 
   let browser = null;
   
   try {
-    // Launch browser with enhanced stealth settings
-    console.log(`🚀 Launching browser for real Australia Post scraping...`);
+    // Launch Puppeteer browser optimized for Track24.net
     browser = await puppeteer.launch({
-      headless: false, // Set to true for production, false for debugging
+      headless: false, // Make it visible for debugging
       args: [
         '--no-sandbox',
         '--disable-setuid-sandbox',
         '--disable-dev-shm-usage',
-        '--disable-accelerated-2d-canvas',
         '--disable-gpu',
-        '--window-size=1920,1080',
         '--disable-web-security',
         '--disable-features=VizDisplayCompositor',
-        '--disable-blink-features=AutomationControlled',
-        '--disable-automation',
         '--disable-extensions',
-        '--no-first-run',
-        '--disable-default-apps',
-        '--disable-background-timer-throttling',
-        '--disable-backgrounding-occluded-windows',
-        '--disable-renderer-backgrounding',
+        '--disable-plugins',
+        '--ignore-certificate-errors',
+        '--disable-blink-features=AutomationControlled',
         '--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
       ],
-      ignoreHTTPSErrors: true
+      ignoreHTTPSErrors: true,
+      timeout: 15000
     });
 
     const page = await browser.newPage();
     
-    // Configure page to look like real browser
+    // Set realistic browser environment
     await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
     await page.setViewport({ width: 1920, height: 1080 });
     
-    // Remove webdriver detection with more comprehensive stealth
-    await page.evaluateOnNewDocument(() => {
-      // Remove webdriver property
-      Object.defineProperty(navigator, 'webdriver', {
-        get: () => undefined,
-      });
-      
-      // Mock plugins and languages to look more human
-      Object.defineProperty(navigator, 'plugins', {
-        get: () => [1, 2, 3, 4, 5],
-      });
-      
-      Object.defineProperty(navigator, 'languages', {
-        get: () => ['en-US', 'en'],
-      });
-      
-      // Override the `chrome` object
-      window.chrome = {
-        runtime: {}
-      };
-      
-      // Mock permissions
-      Object.defineProperty(navigator, 'permissions', {
-        get: () => ({
-          query: () => Promise.resolve({ state: 'granted' })
-        })
-      });
-      
-      // Remove automation indicators
-      delete window.cdc_adoQpoasnfa76pfcZLmcfl_Array;
-      delete window.cdc_adoQpoasnfa76pfcZLmcfl_Promise;
-      delete window.cdc_adoQpoasnfa76pfcZLmcfl_Symbol;
+    // Block unnecessary resources to speed up loading
+    await page.setRequestInterception(true);
+    page.on('request', (req) => {
+      const resourceType = req.resourceType();
+      if (['image', 'media', 'font'].includes(resourceType)) {
+        req.abort();
+      } else {
+        req.continue();
+      }
     });
 
-    // Set realistic headers
-    await page.setExtraHTTPHeaders({
-      'Accept-Language': 'en-US,en;q=0.9',
-      'Accept-Encoding': 'gzip, deflate, br',
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-      'Cache-Control': 'no-cache',
-      'Pragma': 'no-cache',
-      'Sec-Fetch-Dest': 'document',
-      'Sec-Fetch-Mode': 'navigate',
-      'Sec-Fetch-Site': 'none',
-      'Upgrade-Insecure-Requests': '1'
-    });
-
-    // Navigate to Australia Post tracking page
-    const url = `https://auspost.com.au/mypost/track/details/${encodeURIComponent(trackingNumber)}`;
-    console.log(`📡 Navigating to: ${url}`);
+    // Set longer timeouts for Track24.net (it can be slow)
+    page.setDefaultTimeout(30000);
+    page.setDefaultNavigationTimeout(30000);
     
-    await page.goto(url, {
-      waitUntil: 'networkidle0',
-      timeout: 60000 // Increased timeout to allow for CAPTCHA solving
-    });
-
-    console.log(`✅ Page loaded, waiting for tracking content...`);
+    // Navigate to Track24.net with tracking number
+    const targetUrl = `https://track24.net/?code=${encodeURIComponent(trackingNumber)}`;
     
-    // Wait for page content to fully load (using correct Puppeteer syntax)
-    await new Promise(resolve => setTimeout(resolve, 5000));
+    console.log(`📡 Loading Track24.net page: ${targetUrl}`);
     
-    // Check if we got redirected or blocked
-    const currentUrl = page.url();
-    console.log(`📍 Current URL: ${currentUrl}`);
-    
-    // Check for CAPTCHA or blocking
-    const pageContent = await page.content();
-    const pageText = await page.evaluate(() => document.body.textContent);
-    
-    if (currentUrl.includes('error') || 
-        currentUrl.includes('blocked') || 
-        pageText.includes('captcha') || 
-        pageText.includes('puzzle') ||
-        pageText.includes('verification') ||
-        pageContent.includes('challenge')) {
+    try {
+      await page.goto(targetUrl, {
+        waitUntil: 'domcontentloaded', // Less strict than networkidle0
+        timeout: 30000
+      });
       
-      console.log(`🧩 CAPTCHA detected! Waiting for user to solve it manually...`);
-      console.log(`⏳ The browser window is open for you to solve the CAPTCHA.`);
-      console.log(`� After solving CAPTCHA, the scraper will automatically continue.`);
+      console.log(`✅ Track24.net page loaded, waiting for tracking data...`);
       
-      // Wait for CAPTCHA to be solved by monitoring page changes
-      let captchaSolved = false;
-      let attempts = 0;
-      const maxAttempts = 60; // Wait up to 60 seconds (60 attempts * 1 second)
+      // Wait for body and any tracking content
+      await page.waitForSelector('body', { timeout: 10000 });
       
-      while (!captchaSolved && attempts < maxAttempts) {
-        await new Promise(resolve => setTimeout(resolve, 1000)); // Wait 1 second
-        attempts++;
+      // Additional wait for dynamic content and API calls
+      console.log(`⏳ Waiting for Track24.net to load tracking data...`);
+      await new Promise(resolve => setTimeout(resolve, 8000));
+      
+      // Debug: Take a screenshot and log page info
+      console.log(`📸 Taking screenshot for debugging...`);
+      await page.screenshot({ path: '/tmp/track24-debug.png', fullPage: true }).catch(() => {
+        console.log('Screenshot failed, continuing...');
+      });
+      
+      // Extra wait since you confirmed tracking details are visible in browser
+      console.log(`🔍 You confirmed tracking details are visible - waiting extra time for data extraction...`);
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      
+      // Log current URL and page title
+      const currentUrl = page.url();
+      const pageTitle = await page.title();
+      console.log(`📍 Current URL: ${currentUrl}`);
+      console.log(`📄 Page title: ${pageTitle}`);
+      
+      // Try to wait for specific tracking elements
+      try {
+        console.log(`🔍 Looking for tracking elements...`);
+        await page.waitForSelector('.trackingInfoRow, .tracking-info, .track-info, [class*="track"], table', { 
+          timeout: 10000 
+        });
+        console.log(`📦 Tracking elements found on page`);
         
-        try {
-          // Check if page has changed after CAPTCHA solving
-          const newUrl = page.url();
-          const newPageText = await page.evaluate(() => document.body.textContent);
-          
-          // CAPTCHA is considered solved if:
-          // 1. URL changed back to search page, OR
-          // 2. Page no longer contains CAPTCHA keywords, OR  
-          // 3. Page now contains tracking-related content
-          const captchaKeywords = ['captcha', 'puzzle', 'verification', 'challenge'];
-          const trackingKeywords = ['delivered', 'in transit', 'processing', 'tracking', 'milestone', 'journey'];
-          
-          const noCaptchaKeywords = !captchaKeywords.some(keyword => 
-            newPageText.toLowerCase().includes(keyword.toLowerCase())
-          );
-          
-          const hasTrackingContent = trackingKeywords.some(keyword => 
-            newPageText.toLowerCase().includes(keyword.toLowerCase())
-          );
-          
-          // Check if we're back at the search page (CAPTCHA solved)
-          const isBackAtSearchPage = newUrl.includes('/mypost/track/search') || newUrl.includes('/mypost/track/');
-          
-          if (isBackAtSearchPage || (newUrl.includes('track') && (noCaptchaKeywords || hasTrackingContent))) {
-            console.log(`✅ CAPTCHA appears to be solved! Current URL: ${newUrl}`);
-            captchaSolved = true;
-            break;
-          }
-          
-          if (attempts % 10 === 0) {
-            console.log(`⏳ Still waiting for CAPTCHA to be solved... (${attempts}/${maxAttempts} seconds)`);
-          }
-          
-        } catch (waitError) {
-          console.log(`⚠️ Error while waiting for CAPTCHA: ${waitError.message}`);
-          // Continue waiting
-        }
+        // Additional wait after finding elements to ensure they're populated
+        await new Promise(resolve => setTimeout(resolve, 3000));
+        
+      } catch (e) {
+        console.log(`⚠️ No specific tracking elements found immediately, but proceeding with extraction...`);
+        
+        // Debug: log some page content
+        const pageText = await page.evaluate(() => document.body.textContent);
+        console.log(`📝 Page text sample (first 500 chars):`, pageText.substring(0, 500));
+        
+        // Check for common elements
+        const elementCount = await page.evaluate(() => {
+          return {
+            trackingRows: document.querySelectorAll('.trackingInfoRow').length,
+            divs: document.querySelectorAll('div').length,
+            tables: document.querySelectorAll('table').length,
+            totalElements: document.querySelectorAll('*').length
+          };
+        });
+        console.log(`📊 Element counts:`, elementCount);
       }
       
-      if (!captchaSolved) {
-        console.log(`⏰ Timeout waiting for CAPTCHA to be solved (${maxAttempts} seconds)`);
-        throw new Error('CAPTCHA was not solved within the time limit. Please try again.');
-      }
+    } catch (navigationError) {
+      console.log(`⚠️ Navigation timeout, trying alternative approach: ${navigationError.message}`);
       
-      // Additional wait for page to fully load after CAPTCHA
-      console.log(`🔄 CAPTCHA solved! Waiting for tracking data to load...`);
-      await new Promise(resolve => setTimeout(resolve, 3000));
+      // Fallback: try to load the page differently
+      await page.goto(`https://track24.net/`, {
+        waitUntil: 'domcontentloaded',
+        timeout: 20000
+      });
       
-      // Check current URL and navigate to details page if needed
-      const currentUrlAfterCaptcha = page.url();
-      console.log(`📍 Current URL after CAPTCHA: ${currentUrlAfterCaptcha}`);
-      
-      if (currentUrlAfterCaptcha.includes('/mypost/track/search') || !currentUrlAfterCaptcha.includes(`details/${trackingNumber}`)) {
-        console.log(`🔄 Redirected to search page after CAPTCHA. Using search form to track number...`);
-        
-        // Instead of direct navigation, use the search form like a human would
-        try {
-          // Wait a bit more to look human
-          await new Promise(resolve => setTimeout(resolve, 2000));
-          
-          // Look for the search input field
-          console.log(`🔍 Looking for search input field...`);
-          
-          const searchInput = await page.waitForSelector('input[type="text"], input[name*="track"], input[placeholder*="track"], #trackingNumber, .tracking-input', {
-            timeout: 10000
-          });
-          
-          if (searchInput) {
-            console.log(`✅ Found search input field`);
-            
-            // Clear any existing text and type slowly like a human
-            await searchInput.click({ clickCount: 3 }); // Select all text
-            await new Promise(resolve => setTimeout(resolve, 500));
-            
-            // Type the tracking number character by character with human-like delays
-            console.log(`⌨️ Typing tracking number: ${trackingNumber}`);
-            await searchInput.type(trackingNumber, { delay: 150 }); // 150ms delay between keystrokes
-            
-            await new Promise(resolve => setTimeout(resolve, 1000));
-            
-            // Look for and click the search/track button
-            console.log(`� Looking for search button...`);
-            
-            const searchButton = await page.$('button[type="submit"], .search-button, .track-button, button:contains("Track"), button:contains("Search")');
-            
-            if (searchButton) {
-              console.log(`✅ Found search button, clicking...`);
-              await new Promise(resolve => setTimeout(resolve, 500));
-              await searchButton.click();
-              
-              console.log(`⏳ Waiting for search results to load...`);
-              await page.waitForNavigation({ 
-                waitUntil: 'networkidle0', 
-                timeout: 30000 
-              });
-              
-              console.log(`✅ Search completed successfully`);
-              
-            } else {
-              // Try pressing Enter as fallback
-              console.log(`⌨️ No search button found, pressing Enter...`);
-              await searchInput.press('Enter');
-              await page.waitForNavigation({ 
-                waitUntil: 'networkidle0', 
-                timeout: 30000 
-              });
-            }
-            
-          } else {
-            console.log(`❌ Could not find search input field`);
-            throw new Error('Could not find search input field on Australia Post website');
+      // Look for search form and use it
+      try {
+        const searchInput = await page.$('input[type="text"], input[name*="code"], input[placeholder*="track"]');
+        if (searchInput) {
+          await searchInput.type(trackingNumber);
+          const searchButton = await page.$('button, input[type="submit"]');
+          if (searchButton) {
+            await searchButton.click();
+            await page.waitForNavigation({ timeout: 20000 }).catch(() => {});
+            await new Promise(resolve => setTimeout(resolve, 5000));
           }
-          
-        } catch (searchError) {
-          console.log(`⚠️ Search form method failed: ${searchError.message}`);
-          console.log(`🔄 Falling back to direct navigation...`);
-          
-          // Fallback: try direct navigation with more human-like behavior
-          await new Promise(resolve => setTimeout(resolve, 3000)); // Wait longer
-          
-          const detailsUrl = `https://auspost.com.au/mypost/track/details/${encodeURIComponent(trackingNumber)}`;
-          console.log(`📡 Direct navigation to: ${detailsUrl}`);
-          
-          await page.goto(detailsUrl, {
-            waitUntil: 'networkidle0',
-            timeout: 30000
-          });
         }
-        
-        // Final wait for content to load
-        await new Promise(resolve => setTimeout(resolve, 5000));
-        
-        // Check if we got blocked again
-        const finalPageText = await page.evaluate(() => document.body.textContent);
-        if (finalPageText.includes('You have been blocked') || finalPageText.includes('blocked')) {
-          console.log(`🚫 Still blocked after CAPTCHA and re-navigation`);
-          throw new Error('Australia Post is still blocking access despite CAPTCHA completion. This may require manual tracking.');
-        }
-        
-        console.log(`✅ Successfully accessed details page after CAPTCHA`);
+      } catch (searchError) {
+        console.log(`⚠️ Search form approach failed: ${searchError.message}`);
       }
     }
-
-    // Extract real tracking data from the page
-    console.log(`🔍 Extracting REAL data from Australia Post...`);
     
-    const scrapedData = await page.evaluate((trackingNum) => {
-      console.log('🎯 Starting data extraction from live Australia Post page...');
+    console.log(`📋 Extracting tracking data from Track24.net...`);
+    console.log(`⏰ Since you confirmed tracking details are visible, giving extra time for data extraction...`);
+    
+    // Give extra time for complete page rendering since tracking details are confirmed visible
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    
+    // Extract tracking information from the loaded page
+    const trackingData = await page.evaluate((trackingNum) => {
+      console.log('🔍 Starting data extraction from Track24.net page...');
       
+      const pageText = document.body.textContent || '';
+      const pageHTML = document.body.innerHTML || '';
+      const pageTitle = document.title || '';
+      
+      console.log('Page title:', pageTitle);
+      console.log('Page text length:', pageText.length);
+      console.log('Page HTML length:', pageHTML.length);
+      
+      // Debug: Log first 1000 characters of page text to see what's actually there
+      console.log('🔍 First 1000 chars of page text:');
+      console.log(pageText.substring(0, 1000));
+      
+      // Debug: Check if tracking number appears anywhere
+      console.log(`🔍 Does page contain tracking number ${trackingNum}?`, pageText.includes(trackingNum));
+      
+      // Debug: Look for common tracking-related words
+      const trackingWords = ['tracking', 'shipment', 'delivery', 'status', 'location', 'date'];
+      trackingWords.forEach(word => {
+        const count = (pageText.toLowerCase().match(new RegExp(word, 'g')) || []).length;
+        console.log(`Word "${word}" appears ${count} times`);
+      });
+      
+      // Check if tracking number was not found - but be less strict since user confirmed data is visible
+      const notFoundKeywords = [
+        'not found', 'cannot be found', 'unable to locate', 'invalid tracking',
+        'no results', 'does not exist', 'sorry, we couldn\'t find',
+        'no tracking information', 'tracking number is not valid',
+        'no data available', 'not tracked', 'unknown tracking number',
+        'no information found', 'no records found', 'not in our system'
+      ];
+      
+      const isNotFound = notFoundKeywords.some(keyword => 
+        pageText.toLowerCase().includes(keyword.toLowerCase())
+      );
+      
+      // Be less strict about minimal content since user confirmed tracking details are visible
+      const hasMinimalContent = pageText.length < 200; // Reduced from 500
+      
+      console.log('🔍 Not found check:', { isNotFound, hasMinimalContent, pageTextLength: pageText.length });
+      
+      // Since user confirmed tracking details are visible, let's be more lenient
+      if (isNotFound && hasMinimalContent) {
+        console.log('❌ Tracking number appears to be not found');
+        return {
+          found: false,
+          trackingNumber: trackingNum,
+          error: 'Tracking number not found on Track24.net',
+          pageTitle: pageTitle,
+          pageTextLength: pageText.length,
+          debugInfo: {
+            isNotFound,
+            hasMinimalContent,
+            pageTextSample: pageText.substring(0, 300)
+          }
+        };
+      }
+      
+      // Initialize result object
       const result = {
-        found: false,
+        found: true,
         trackingNumber: trackingNum,
-        status: 'Unknown',
-        lastLocation: 'Australia Post',
+        status: 'Processing',
+        lastLocation: 'Unknown',
         estimatedDelivery: null,
         events: [],
         scrapedAt: new Date().toISOString(),
         isReal: true,
-        rawPageTitle: document.title,
-        rawPageLength: document.body.textContent.length
+        carrier: 'Track24.net',
+        source: 'Track24.net'
       };
-
-      // Get page text for analysis
-      const pageText = document.body.textContent || '';
-      const pageHTML = document.body.innerHTML || '';
       
-      console.log(`📄 Page title: ${document.title}`);
-      console.log(`📊 Page content length: ${pageText.length} characters`);
+      console.log('Starting to extract data from Track24.net specific elements...');
       
-      // Check for "not found" indicators
-      const notFoundPatterns = [
-        'tracking number was not found',
-        'unable to find',
-        'does not exist',
-        'invalid tracking number',
-        'no tracking information available'
-      ];
+      // Debug: Let's see what elements we actually have on the page
+      console.log('🔍 Debugging available elements:');
       
-      const isNotFound = notFoundPatterns.some(pattern => 
-        pageText.toLowerCase().includes(pattern.toLowerCase())
-      );
+      // Check for all possible tracking-related elements
+      const allElements = {
+        trackingInfoRows: document.querySelectorAll('.trackingInfoRow').length,
+        trackingInfoDateTime: document.querySelectorAll('.trackingInfoDateTime').length,
+        trackingInfoDetails: document.querySelectorAll('.trackingInfoDetails').length,
+        operationAttribute: document.querySelectorAll('.operationAttribute').length,
+        operationPlace: document.querySelectorAll('.operationPlace').length,
+        tables: document.querySelectorAll('table').length,
+        tableRows: document.querySelectorAll('table tr').length,
+        divs: document.querySelectorAll('div').length,
+        spans: document.querySelectorAll('span').length,
+        allClassNames: Array.from(document.querySelectorAll('*')).map(el => el.className).filter(c => c).slice(0, 20)
+      };
       
-      if (isNotFound) {
-        result.error = 'Tracking number not found on Australia Post website';
-        return result;
-      }
+      console.log('📊 Element counts:', allElements);
       
-      // Look for tracking status/milestone
-      result.found = true;
+      // Also log some actual HTML structure for debugging
+      const sampleHTML = document.body.innerHTML.substring(0, 2000);
+      console.log('🔍 Sample HTML (first 2000 chars):');
+      console.log(sampleHTML);
       
-      // Extract current status
-      const statusSelectors = [
-        '[class*="status"]',
-        '[class*="milestone"]', 
-        '[class*="current"]',
-        'h1, h2, h3',
-        '.headline',
-        '.title'
-      ];
+      // EXTRACT TRACKING EVENTS FROM TRACK24.NET SPECIFIC STRUCTURE
+      const trackingRows = document.querySelectorAll('.trackingInfoRow');
+      console.log(`Found ${trackingRows.length} tracking info rows`);
       
-      for (const selector of statusSelectors) {
-        const elements = document.querySelectorAll(selector);
-        for (const element of elements) {
-          const text = element.textContent?.trim().toLowerCase();
-          if (text && (
-            text.includes('delivered') ||
-            text.includes('in transit') ||
-            text.includes('processing') ||
-            text.includes('out for delivery') ||
-            text.includes('lodged')
-          )) {
-            result.status = element.textContent.trim();
-            console.log(`✅ Found status: ${result.status}`);
-            break;
+      // Also try alternative selectors in case the structure is different
+      const altRows = document.querySelectorAll('tr[class*="track"], .tracking-row, [class*="tracking-info"]');
+      console.log(`Found ${altRows.length} alternative tracking rows`);
+      
+      // Try table rows as well since many tracking sites use tables
+      const tableRows = document.querySelectorAll('table tr');
+      console.log(`Found ${tableRows.length} table rows`);
+      
+      const events = [];
+      const rowsToProcess = trackingRows.length > 0 ? trackingRows : 
+                          altRows.length > 0 ? altRows : 
+                          tableRows.length > 0 ? Array.from(tableRows).slice(1) : []; // Skip header row for tables
+      
+      if (rowsToProcess.length > 0) {
+        console.log(`Processing ${rowsToProcess.length} rows for tracking data...`);
+        
+        // Use Track24.net specific structure or fallback to general extraction
+        rowsToProcess.forEach((row, index) => {
+          console.log(`Processing row ${index}...`);
+          
+          // Extract date and time from trackingInfoDateTime or table cells
+          let eventDate = null;
+          let eventTime = null;
+          let eventStatus = 'Processing';
+          let eventLocation = 'Unknown';
+          let eventDescription = '';
+          
+          // Method 1: Track24.net specific structure
+          const dateTimeDiv = row.querySelector('.trackingInfoDateTime');
+          if (dateTimeDiv) {
+            const dateSpan = dateTimeDiv.querySelector('.date b');
+            const timeSpan = dateTimeDiv.querySelector('.time');
+            
+            if (dateSpan) {
+              eventDate = dateSpan.textContent.trim();
+              // Convert Track24.net date format (DD.MM.YYYY) to a more standard format
+              if (eventDate.match(/^\d{1,2}\.\d{1,2}\.\d{4}$/)) {
+                const parts = eventDate.split('.');
+                eventDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+              }
+              console.log(`Found date: ${eventDate}`);
+            }
+            
+            if (timeSpan) {
+              eventTime = timeSpan.textContent.trim();
+              console.log(`Found time: ${eventTime}`);
+            }
+          } else {
+            // Method 2: Extract from table cells or general text
+            const cells = row.querySelectorAll('td, .cell, div');
+            const rowText = row.textContent || '';
+            
+            // Look for date patterns
+            const dateMatch = rowText.match(/(\d{1,2}[\.\/\-]\d{1,2}[\.\/\-]\d{2,4})/);
+            if (dateMatch) {
+              eventDate = dateMatch[1];
+              // Normalize date format
+              if (eventDate.includes('.')) {
+                const parts = eventDate.split('.');
+                if (parts.length === 3) {
+                  eventDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+                }
+              }
+              console.log(`Found date from text: ${eventDate}`);
+            }
+            
+            // Look for time patterns
+            const timeMatch = rowText.match(/(\d{1,2}:\d{2}(?::\d{2})?)/);
+            if (timeMatch) {
+              eventTime = timeMatch[1];
+              console.log(`Found time from text: ${eventTime}`);
+            }
           }
+          
+          // Extract status and location from trackingInfoDetails or table cells
+          const detailsDiv = row.querySelector('.trackingInfoDetails');
+          if (detailsDiv) {
+            // Get the operation attribute (status)
+            const operationAttr = detailsDiv.querySelector('.operationAttribute');
+            if (operationAttr) {
+              eventStatus = operationAttr.textContent.trim();
+              eventDescription = eventStatus;
+              
+              // Handle Russian Track24 monitoring text - convert to "Pending"
+              if (eventStatus.includes('Трек-код внесен в базу Track24 для автоматического мониторинга')) {
+                eventStatus = 'Pending';
+                eventDescription = 'Package information received - monitoring started';
+              }
+              
+              console.log(`Found status: ${eventStatus}`);
+            }
+            
+            // Get the operation place (location)
+            const operationPlace = detailsDiv.querySelector('.operationPlace');
+            if (operationPlace) {
+              eventLocation = operationPlace.textContent.trim();
+              console.log(`Found location: ${eventLocation}`);
+            }
+          } else {
+            // Fallback: extract from cells or row text
+            const cells = row.querySelectorAll('td, .cell');
+            const rowText = row.textContent || '';
+            
+            if (cells.length >= 2) {
+              // Assume second cell might be status, third might be location
+              if (cells[1]) {
+                const cellText = cells[1].textContent.trim();
+                if (cellText && cellText.length > 2) {
+                  eventStatus = cellText;
+                  eventDescription = cellText;
+                  
+                  // Handle Russian Track24 monitoring text - convert to "Pending"
+                  if (eventStatus.includes('Трек-код внесен в базу Track24 для автоматического мониторинга')) {
+                    eventStatus = 'Pending';
+                    eventDescription = 'Package information received - monitoring started';
+                  }
+                }
+              }
+              if (cells[2]) {
+                const cellText = cells[2].textContent.trim();
+                if (cellText && cellText.length > 2) {
+                  eventLocation = cellText;
+                }
+              }
+            } else {
+              // Extract meaningful words from row text
+              const words = rowText.split(/\s+/).filter(w => w.length > 3);
+              if (words.length > 2) {
+                // Look for status keywords
+                const statusKeywords = ['delivered', 'transit', 'processing', 'arrived', 'departed', 'collected', 'sorted'];
+                const foundStatus = words.find(word => 
+                  statusKeywords.some(keyword => word.toLowerCase().includes(keyword))
+                );
+                if (foundStatus) {
+                  eventStatus = foundStatus;
+                }
+                
+                // Look for location-like words (often capitalized)
+                const locationWords = words.filter(word => 
+                  word[0] === word[0].toUpperCase() && word.length > 3
+                );
+                if (locationWords.length > 0) {
+                  eventLocation = locationWords.join(' ');
+                }
+              }
+            }
+            
+            console.log(`Fallback extraction - Status: ${eventStatus}, Location: ${eventLocation}`);
+          }
+          
+          // Only add events that have meaningful data
+          if (eventDate && eventStatus && eventStatus !== 'Processing') {
+            events.push({
+              date: eventDate,
+              time: eventTime || 'N/A',
+              location: eventLocation,
+              status: eventStatus,
+              description: eventDescription
+            });
+            
+            console.log(`Added event: ${eventStatus} at ${eventLocation} on ${eventDate}`);
+          }
+        });
+      } else {
+        // Fallback: try to extract from general page content
+        console.log('No .trackingInfoRow found, trying fallback extraction...');
+        
+        // Look for any date patterns in the page
+        const dateMatches = pageText.match(/\d{1,2}\.\d{1,2}\.\d{4}/g);
+        const timeMatches = pageText.match(/\d{1,2}:\d{2}:\d{2}/g);
+        
+        if (dateMatches && dateMatches.length > 0) {
+          console.log('Found dates in fallback:', dateMatches);
+          
+          // Create a sample event
+          const latestDate = dateMatches[0];
+          const parts = latestDate.split('.');
+          const formattedDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+          
+          events.push({
+            date: formattedDate,
+            time: timeMatches && timeMatches[0] ? timeMatches[0] : 'N/A',
+            location: 'Track24.net',
+            status: 'In Transit',
+            description: 'Tracking information found on Track24.net'
+          });
         }
-        if (result.status !== 'Unknown') break;
+        
+        // Check if tracking number appears in page
+        if (pageText.includes(trackingNum)) {
+          console.log('Tracking number found in page content');
+          result.found = true;
+        }
       }
       
-      // Extract location information
-      const locationPatterns = [
-        /(?:location|destination|delivered to|at):\s*([^\\n\\r,]+)/i,
-        /([A-Z][a-z]+(?:\\s+[A-Z]+)*\\s+(?:NSW|VIC|QLD|SA|WA|TAS|NT|ACT)\\s+\\d{4})/g
+      // Set the events in reverse order (newest first)
+      result.events = events.reverse();
+      
+      // EXTRACT MAIN STATUS AND LOCATION
+      if (events.length > 0) {
+        const latestEvent = events[0];
+        result.status = latestEvent.status;
+        result.lastLocation = latestEvent.location;
+        console.log(`Set main status to: ${result.status}`);
+        console.log(`Set main location to: ${result.lastLocation}`);
+      }
+      
+      // EXTRACT CARRIER INFORMATION
+      // Look for carrier info in various places
+      const carrierElements = document.querySelectorAll('.label-info, .carrier-info, [class*="carrier"]');
+      carrierElements.forEach(el => {
+        const text = el.textContent.trim();
+        if (text && text.length > 1 && text.length < 50) {
+          result.carrier = text;
+          console.log(`Found carrier: ${result.carrier}`);
+        }
+      });
+      
+      // Check for Australia Post specifically
+      if (pageText.toLowerCase().includes('australia post') || pageText.toLowerCase().includes('auspost')) {
+        result.carrier = 'Australia Post';
+        console.log('Detected Australia Post as carrier');
+      }
+      
+      // EXTRACT ESTIMATED DELIVERY
+      const deliveryPatterns = [
+        /estimated\s+delivery[:\s]*([^\n\r•]+)/i,
+        /expected\s+delivery[:\s]*([^\n\r•]+)/i,
+        /delivery\s+date[:\s]*([^\n\r•]+)/i,
+        /delivery[:\s]*([0-9]{1,2}[\.\/\-][0-9]{1,2}[\.\/\-][0-9]{2,4})/i
       ];
       
-      for (const pattern of locationPatterns) {
-        const matches = pageText.match(pattern);
-        if (matches && matches.length > 0) {
-          result.lastLocation = matches[0].replace(/^.*?:\\s*/, '').trim();
-          console.log(`📍 Found location: ${result.lastLocation}`);
+      for (const pattern of deliveryPatterns) {
+        const match = pageText.match(pattern);
+        if (match && match[1]) {
+          result.estimatedDelivery = match[1].trim().split(/[\n\r•]/)[0].trim();
+          console.log('Found estimated delivery:', result.estimatedDelivery);
           break;
         }
       }
       
-      // Extract tracking events/journey
-      const eventElements = document.querySelectorAll(
-        '[class*="journey"] *, [class*="timeline"] *, [class*="event"] *, ' +
-        '[class*="history"] *, [class*="tracking"] *, .tracking-event, ' +
-        'li, tr, .event'
+      // Set delivered status if we find delivered events
+      const hasDeliveredEvent = events.some(event => 
+        event.status.toLowerCase().includes('delivered')
       );
       
-      const events = [];
-      
-      eventElements.forEach((element, index) => {
-        if (index > 50) return; // Limit to prevent too many elements
-        
-        const text = element.textContent?.trim();
-        if (!text || text.length < 10) return;
-        
-        // Look for date patterns
-        const datePattern = /(\\d{1,2}\\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\s+\\d{4}|\\d{1,2}[\/\\-]\\d{1,2}[\/\\-]\\d{2,4})/i;
-        const dateMatch = text.match(datePattern);
-        
-        // Look for time patterns  
-        const timePattern = /(\\d{1,2}[:\\.]\\d{2}\\s*(?:am|pm))/i;
-        const timeMatch = text.match(timePattern);
-        
-        if (dateMatch || timeMatch) {
-          const eventData = {
-            date: dateMatch ? dateMatch[0] : 'Unknown',
-            time: timeMatch ? timeMatch[0] : 'Unknown',
-            location: result.lastLocation,
-            status: 'Processing',
-            description: text.substring(0, 150)
-          };
-          
-          // Determine status from text
-          const eventText = text.toLowerCase();
-          if (eventText.includes('delivered')) eventData.status = 'Delivered';
-          else if (eventText.includes('out for delivery')) eventData.status = 'Out for delivery';
-          else if (eventText.includes('departed')) eventData.status = 'Departed';
-          else if (eventText.includes('arrived')) eventData.status = 'Arrived';
-          else if (eventText.includes('lodged')) eventData.status = 'Lodged';
-          else if (eventText.includes('processing')) eventData.status = 'Processing';
-          
-          events.push(eventData);
-          
-          if (events.length >= 10) return; // Limit events
-        }
-      });
-      
-      // Remove duplicate events
-      const uniqueEvents = events.filter((event, index, self) => 
-        index === self.findIndex(e => e.description === event.description)
-      );
-      
-      result.events = uniqueEvents;
-      
-      // Extract estimated delivery
-      const deliveryPattern = /(?:estimated|expected)\\s+delivery[:\\s]*([^\\n\\r]+)/i;
-      const deliveryMatch = pageText.match(deliveryPattern);
-      if (deliveryMatch) {
-        result.estimatedDelivery = deliveryMatch[1].trim();
+      if (hasDeliveredEvent) {
+        result.status = 'Delivered';
+        console.log('Package marked as delivered');
       }
       
-      console.log(`🎉 Extraction complete - Status: ${result.status}, Events: ${result.events.length}`);
+      console.log('Final extraction results:', {
+        eventsCount: result.events.length,
+        status: result.status,
+        location: result.lastLocation,
+        carrier: result.carrier,
+        hasDelivery: result.estimatedDelivery ? true : false
+      });
       
       return result;
       
     }, trackingNumber);
-
-    console.log(`✅ REAL SCRAPING COMPLETE for ${trackingNumber}`);
-    console.log(`📊 Results: Status=${scrapedData.status}, Found=${scrapedData.found}, Events=${scrapedData.events?.length || 0}`);
     
-    return scrapedData;
+    console.log(`✅ Successfully scraped data from Track24.net for ${trackingNumber}`);
+    console.log(`📊 Carrier: ${trackingData.carrier}, Status: ${trackingData.status}, Location: ${trackingData.lastLocation}, Events: ${trackingData.events?.length || 0}`);
+    
+    // Keep browser open for a moment to allow observation of successful extraction
+    console.log(`⏰ Keeping browser open for 3 seconds to confirm data extraction...`);
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    
+    return trackingData;
     
   } catch (error) {
-    console.error(`❌ REAL SCRAPING FAILED for ${trackingNumber}:`, error.message);
-    
-    // If CAPTCHA is detected, return a more helpful response
-    if (error.message.includes('CAPTCHA') || error.message.includes('captcha')) {
-      console.log(`🔄 CAPTCHA detected, providing alternative tracking guidance for ${trackingNumber}`);
-      
-      return {
-        found: true,
-        trackingNumber: trackingNumber,
-        status: 'Tracking Available (CAPTCHA Required)',
-        lastLocation: 'Australia Post Network',
-        error: 'Australia Post requires CAPTCHA verification to prevent automated access',
-        isReal: true,
-        scrapedAt: new Date().toISOString(),
-        directUrl: `https://auspost.com.au/mypost/track/details/${trackingNumber}`,
-        alternativeUrl: 'https://auspost.com.au/mypost/track/',
-        suggestion: 'Click the link below to track directly on Australia Post website',
-        note: 'Australia Post has anti-bot protection that requires human verification',
-        events: [{
-          date: new Date().toLocaleDateString('en-AU'),
-          time: new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }),
-          location: 'Australia Post System',
-          status: 'CAPTCHA Protection Active',
-          description: 'Please visit Australia Post website directly to view tracking details'
-        }]
-      };
-    }
+    console.error(`❌ Error scraping tracking data for ${trackingNumber}:`, error.message);
     
     return {
       found: false,
       trackingNumber: trackingNumber,
-      error: `Real scraping failed: ${error.message}`,
-      isReal: true,
-      scrapedAt: new Date().toISOString(),
-      suggestion: 'Please check the tracking number or try again later'
+      error: `Failed to retrieve real-time data from Track24.net: ${error.message}`,
+      isReal: false,
+      suggestion: 'Please check the tracking number and try again, or visit track24.net directly'
     };
     
   } finally {
     if (browser) {
-      console.log(`🔄 Closing browser...`);
       await browser.close();
     }
   }

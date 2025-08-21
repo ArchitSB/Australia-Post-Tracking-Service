@@ -3,6 +3,40 @@ import { useState } from 'react'
 // API configuration
 const API_BASE_URL = 'http://localhost:3001/api'
 
+// Function to normalize status text for better UI display
+const normalizeStatus = (status) => {
+  if (!status) return status;
+  
+  const statusText = status.toString().trim();
+  
+  // Handle Russian Track24 monitoring message
+  if (statusText.includes('Трек-код внесен в базу Track24 для автоматического мониторинга')) {
+    return 'Pending';
+  }
+  
+  // Handle other potential edge cases
+  const statusMappings = {
+    'Package information received': 'Pending',
+    'Pre-shipment': 'Pending',
+    'Label created': 'Pending',
+    'Information received': 'Pending'
+  };
+  
+  // Check for exact matches first
+  if (statusMappings[statusText]) {
+    return statusMappings[statusText];
+  }
+  
+  // Check for partial matches
+  for (const [key, value] of Object.entries(statusMappings)) {
+    if (statusText.toLowerCase().includes(key.toLowerCase())) {
+      return value;
+    }
+  }
+  
+  return status;
+};
+
 function LoadingSpinner() {
   return (
     <div className="flex items-center justify-center">
@@ -75,17 +109,11 @@ function TrackingResults({ data }) {
               <p className="text-sm text-gray-600 mt-1">
                 Tracking number: <span className="font-mono font-medium text-gray-900">{data.trackingNumber}</span>
               </p>
-              {data.isReal && (
+              {data.scrapedAt && (
                 <div className="mt-2">
-                  <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                    ✅ Real Data from Australia Post
-                  </span>
-                  <p className="text-xs text-gray-500 mt-1">This data was scraped live from auspost.com.au</p>
-                  {data.scrapedAt && (
-                    <p className="text-xs text-gray-400 mt-1">
-                      Last updated: {new Date(data.scrapedAt).toLocaleString('en-AU')}
-                    </p>
-                  )}
+                  <p className="text-xs text-gray-400">
+                    Last updated: {new Date(data.scrapedAt).toLocaleString('en-AU')}
+                  </p>
                 </div>
               )}
             </div>
@@ -211,9 +239,6 @@ function TrackingResults({ data }) {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
             </svg>
             Tracking history
-            {data.isReal && (
-              <span className="ml-2 text-xs text-green-600 font-normal">(Live from Australia Post)</span>
-            )}
           </h3>
         </div>
         
@@ -338,10 +363,13 @@ function App() {
       if (result.success && result.data.found) {
         setTrackingData({
           trackingNumber: result.data.trackingNumber,
-          status: result.data.status,
+          status: normalizeStatus(result.data.status),
           lastLocation: result.data.lastLocation,
           estimatedDelivery: result.data.estimatedDelivery,
-          events: result.data.events || [],
+          events: (result.data.events || []).map(event => ({
+            ...event,
+            status: normalizeStatus(event.status)
+          })),
           isReal: result.data.isReal,
           scrapedAt: result.data.scrapedAt
         })
@@ -457,14 +485,14 @@ function App() {
                     </svg>
                   </div>
                   <div className="ml-3">
-                    <h3 className="text-sm font-medium text-blue-800">Australia Post Verification Required</h3>
+                    <h3 className="text-sm font-medium text-blue-800">Track24.net Access Required</h3>
                     <div className="mt-2 text-sm text-blue-700">
-                      <p>Australia Post requires human verification to access tracking information.</p>
-                      <p className="mt-2">Click the button below to track your package directly on Australia Post's website:</p>
+                      <p>Track24.net may require verification to access tracking information.</p>
+                      <p className="mt-2">Click the button below to track your package directly on Track24.net:</p>
                     </div>
                     <div className="mt-4 flex space-x-3">
                       <a
-                        href={`https://auspost.com.au/mypost/track/details/${trackingNumber}`}
+                        href={`https://track24.net/?code=${trackingNumber}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700 transition-colors"
@@ -472,7 +500,7 @@ function App() {
                         <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                         </svg>
-                        Track on Australia Post
+                        Track on Track24.net
                       </a>
                       <button
                         onClick={() => setError(null)}
@@ -587,7 +615,7 @@ function App() {
             <div className="col-span-1 md:col-span-2">
               <h3 className="text-lg font-semibold mb-4">Track Your Parcel</h3>
               <p className="text-gray-300 text-sm mb-4">
-                Australia's trusted postal and logistics service, connecting communities across the nation.
+                Professional package tracking service supporting multiple postal and courier companies worldwide.
               </p>
               <div className="flex space-x-4">
                 <a href="#" className="text-gray-400 hover:text-white">
@@ -628,7 +656,7 @@ function App() {
           
           <div className="border-t border-gray-800 mt-8 pt-8 text-center">
             <p className="text-gray-400 text-sm">
-              © 2025 Australia Post. All rights reserved.
+              © 2025 Professional Parcel Tracking Service.
             </p>
           </div>
         </div>
