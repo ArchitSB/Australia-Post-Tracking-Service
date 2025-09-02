@@ -8,7 +8,6 @@ const normalizeStatus = (status) => {
   
   const statusText = status.toString().trim();
   
-  // Handle Russian Track24 monitoring message
   if (statusText.includes('Трек-код внесен в базу Track24 для автоматического мониторинга')) {
     return 'Pending';
   }
@@ -36,12 +35,8 @@ const normalizeStatus = (status) => {
   return status;
 };
 
-// Validate tracking number format for Track24.net (supports 664+ carriers)
+// Validate tracking number format
 const validateTrackingNumber = (trackingNumber) => {
-  // Track24.net supports tracking numbers from 664+ postal and courier companies:
-  // - Australia Post: 7XX 1000 0000 000X, RR123456789AU, CP123456789AU, etc.
-  // - DHL, FedEx, UPS, USPS, Royal Mail, and many international carriers
-  // - General: Any mix of letters and numbers, typically 6-30 characters
   
   // Remove spaces and convert to uppercase for validation
   const cleanNumber = trackingNumber.replace(/\s+/g, '').toUpperCase();
@@ -51,13 +46,12 @@ const validateTrackingNumber = (trackingNumber) => {
     return false;
   }
   
-  // Allow various international tracking formats - be permissive for Track24.net
   const patterns = [
-    /^7[A-Z0-9]{2}\d{10}$/,        // Australia Post Express: 7XX1000000000X
-    /^[A-Z]{2}\d{9}[A-Z]{2}$/,     // International format: RR123456789AU
-    /^[A-Z]{1,4}\d{8,20}[A-Z]{0,4}$/, // Various international formats
-    /^\d{6,20}$/,                  // Simple numeric (many carriers)
-    /^[A-Z0-9]{6,30}$/             // General alphanumeric (most permissive)
+    /^7[A-Z0-9]{2}\d{10}$/,        
+    /^[A-Z]{2}\d{9}[A-Z]{2}$/,     
+    /^[A-Z]{1,4}\d{8,20}[A-Z]{0,4}$/, 
+    /^\d{6,20}$/,                  
+    /^[A-Z0-9]{6,30}$/             
   ];
   
   return patterns.some(pattern => pattern.test(cleanNumber));
@@ -68,7 +62,7 @@ router.get('/track/:trackingNumber', async (req, res) => {
   try {
     const { trackingNumber } = req.params;
     
-    // Clean tracking number (remove spaces, keep case for some formats)
+    // Clean tracking number
     const cleanTrackingNumber = trackingNumber.trim().replace(/\s+/g, '');
     
     if (!cleanTrackingNumber) {
@@ -89,7 +83,7 @@ router.get('/track/:trackingNumber', async (req, res) => {
 
     console.log(`🔍 Tracking request for: ${cleanTrackingNumber}`);
 
-    // Add timeout wrapper for scraping - Track24.net can be slow
+    // Add timeout wrapper for scraping - can be slow
     const timeoutPromise = new Promise((_, reject) => {
       setTimeout(() => reject(new Error('Scraping timeout after 90 seconds')), 90000);
     });
@@ -181,7 +175,7 @@ router.get('/track/:trackingNumber', async (req, res) => {
       return res.status(503).json({
         success: false,
         error: 'Service unavailable',
-        message: 'Unable to connect to Track24.net. Please check your internet connection and try again.'
+        message: 'Unable to connect. Please check your internet connection and try again.'
       });
     }
 

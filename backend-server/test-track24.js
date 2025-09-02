@@ -1,6 +1,6 @@
 const puppeteer = require('puppeteer');
 
-async function testTrack24() {
+async function testTest() {
   const trackingNumber = 'EJ338908399AU';
   const browser = await puppeteer.launch({ 
     headless: false,  // Show browser window
@@ -9,7 +9,7 @@ async function testTrack24() {
   
   const page = await browser.newPage();
   
-  console.log('🔍 Loading Track24.net...');
+  console.log('🔍 Loading...');
   await page.goto(`https://track24.net/?code=${trackingNumber}`, {
     waitUntil: 'networkidle0',
     timeout: 30000
@@ -72,4 +72,4 @@ async function testTrack24() {
   await new Promise(() => {});
 }
 
-testTrack24().catch(console.error);
+testTest().catch(console.error);

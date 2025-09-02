@@ -9,7 +9,6 @@ const normalizeStatus = (status) => {
   
   const statusText = status.toString().trim();
   
-  // Handle Russian Track24 monitoring message
   if (statusText.includes('Трек-код внесен в базу Track24 для автоматического мониторинга')) {
     return 'Pending';
   }
@@ -485,10 +484,10 @@ function App() {
                     </svg>
                   </div>
                   <div className="ml-3">
-                    <h3 className="text-sm font-medium text-blue-800">Track24.net Access Required</h3>
+                    <h3 className="text-sm font-medium text-blue-800">Access Required</h3>
                     <div className="mt-2 text-sm text-blue-700">
-                      <p>Track24.net may require verification to access tracking information.</p>
-                      <p className="mt-2">Click the button below to track your package directly on Track24.net:</p>
+                      <p>You may require verification to access tracking information.</p>
+                      <p className="mt-2">Click the button below to track your package directly on Postal Service Website</p>
                     </div>
                     <div className="mt-4 flex space-x-3">
                       <a
@@ -500,7 +499,7 @@ function App() {
                         <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                         </svg>
-                        Track on Track24.net
+                        Track on Postal Service Website
                       </a>
                       <button
                         onClick={() => setError(null)}

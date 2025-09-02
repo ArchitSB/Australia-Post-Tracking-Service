@@ -1,20 +1,16 @@
 const puppeteer = require('puppeteer');
 
 /**
- * Scrape real tracking data from Track24.net website using Puppeteer
- * Track24.net supports 664+ postal and courier companies worldwide
  * @param {string} trackingNumber - The tracking number to lookup
  * @returns {Promise<Object>} Real tracking data object
  */
+
 async function scrapeTrackingData(trackingNumber) {
-  console.log(`🔍 Starting REAL web scraping for tracking number: ${trackingNumber}`);
-  console.log(`🌐 Target URL: https://track24.net/?code=${trackingNumber}`);
-  console.log(`📦 Track24.net supports 664+ postal & courier companies worldwide`);
 
   let browser = null;
   
   try {
-    // Launch Puppeteer browser optimized for Track24.net
+    // Launch Puppeteer browser optimized
     browser = await puppeteer.launch({
       headless: false, // Make it visible for debugging
       args: [
@@ -51,14 +47,10 @@ async function scrapeTrackingData(trackingNumber) {
       }
     });
 
-    // Set longer timeouts for Track24.net (it can be slow)
     page.setDefaultTimeout(30000);
     page.setDefaultNavigationTimeout(30000);
     
-    // Navigate to Track24.net with tracking number
     const targetUrl = `https://track24.net/?code=${encodeURIComponent(trackingNumber)}`;
-    
-    console.log(`📡 Loading Track24.net page: ${targetUrl}`);
     
     try {
       await page.goto(targetUrl, {
@@ -66,23 +58,23 @@ async function scrapeTrackingData(trackingNumber) {
         timeout: 30000
       });
       
-      console.log(`✅ Track24.net page loaded, waiting for tracking data...`);
+      console.log(`✅ page loaded, waiting for tracking data...`);
       
       // Wait for body and any tracking content
       await page.waitForSelector('body', { timeout: 10000 });
       
       // Additional wait for dynamic content and API calls
-      console.log(`⏳ Waiting for Track24.net to load tracking data...`);
+      console.log(`⏳ Waiting for Page to load tracking data...`);
       await new Promise(resolve => setTimeout(resolve, 8000));
       
-      // Debug: Take a screenshot and log page info
+      //screenshot and log page info
       console.log(`📸 Taking screenshot for debugging...`);
       await page.screenshot({ path: '/tmp/track24-debug.png', fullPage: true }).catch(() => {
         console.log('Screenshot failed, continuing...');
       });
       
-      // Extra wait since you confirmed tracking details are visible in browser
-      console.log(`🔍 You confirmed tracking details are visible - waiting extra time for data extraction...`);
+      // Extra wait
+      console.log(`🔍 waiting extra time for data extraction...`);
       await new Promise(resolve => setTimeout(resolve, 5000));
       
       // Log current URL and page title
@@ -147,15 +139,14 @@ async function scrapeTrackingData(trackingNumber) {
       }
     }
     
-    console.log(`📋 Extracting tracking data from Track24.net...`);
-    console.log(`⏰ Since you confirmed tracking details are visible, giving extra time for data extraction...`);
+    console.log(`📋 Extracting tracking data...`);
     
     // Give extra time for complete page rendering since tracking details are confirmed visible
     await new Promise(resolve => setTimeout(resolve, 2000));
     
     // Extract tracking information from the loaded page
     const trackingData = await page.evaluate((trackingNum) => {
-      console.log('🔍 Starting data extraction from Track24.net page...');
+      console.log('🔍 Starting data extraction from page...');
       
       const pageText = document.body.textContent || '';
       const pageHTML = document.body.innerHTML || '';
@@ -203,7 +194,7 @@ async function scrapeTrackingData(trackingNumber) {
         return {
           found: false,
           trackingNumber: trackingNum,
-          error: 'Tracking number not found on Track24.net',
+          error: 'Tracking number not found on Page',
           pageTitle: pageTitle,
           pageTextLength: pageText.length,
           debugInfo: {
@@ -228,9 +219,6 @@ async function scrapeTrackingData(trackingNumber) {
         source: 'Track24.net'
       };
       
-      console.log('Starting to extract data from Track24.net specific elements...');
-      
-      // Debug: Let's see what elements we actually have on the page
       console.log('🔍 Debugging available elements:');
       
       // Check for all possible tracking-related elements
@@ -254,7 +242,6 @@ async function scrapeTrackingData(trackingNumber) {
       console.log('🔍 Sample HTML (first 2000 chars):');
       console.log(sampleHTML);
       
-      // EXTRACT TRACKING EVENTS FROM TRACK24.NET SPECIFIC STRUCTURE
       const trackingRows = document.querySelectorAll('.trackingInfoRow');
       console.log(`Found ${trackingRows.length} tracking info rows`);
       
@@ -274,7 +261,7 @@ async function scrapeTrackingData(trackingNumber) {
       if (rowsToProcess.length > 0) {
         console.log(`Processing ${rowsToProcess.length} rows for tracking data...`);
         
-        // Use Track24.net specific structure or fallback to general extraction
+        // Use specific structure or fallback to general extraction
         rowsToProcess.forEach((row, index) => {
           console.log(`Processing row ${index}...`);
           
@@ -285,7 +272,6 @@ async function scrapeTrackingData(trackingNumber) {
           let eventLocation = 'Unknown';
           let eventDescription = '';
           
-          // Method 1: Track24.net specific structure
           const dateTimeDiv = row.querySelector('.trackingInfoDateTime');
           if (dateTimeDiv) {
             const dateSpan = dateTimeDiv.querySelector('.date b');
@@ -293,7 +279,7 @@ async function scrapeTrackingData(trackingNumber) {
             
             if (dateSpan) {
               eventDate = dateSpan.textContent.trim();
-              // Convert Track24.net date format (DD.MM.YYYY) to a more standard format
+
               if (eventDate.match(/^\d{1,2}\.\d{1,2}\.\d{4}$/)) {
                 const parts = eventDate.split('.');
                 eventDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
@@ -341,7 +327,6 @@ async function scrapeTrackingData(trackingNumber) {
               eventStatus = operationAttr.textContent.trim();
               eventDescription = eventStatus;
               
-              // Handle Russian Track24 monitoring text - convert to "Pending"
               if (eventStatus.includes('Трек-код внесен в базу Track24 для автоматического мониторинга')) {
                 eventStatus = 'Pending';
                 eventDescription = 'Package information received - monitoring started';
@@ -369,7 +354,6 @@ async function scrapeTrackingData(trackingNumber) {
                   eventStatus = cellText;
                   eventDescription = cellText;
                   
-                  // Handle Russian Track24 monitoring text - convert to "Pending"
                   if (eventStatus.includes('Трек-код внесен в базу Track24 для автоматического мониторинга')) {
                     eventStatus = 'Pending';
                     eventDescription = 'Package information received - monitoring started';
@@ -521,7 +505,7 @@ async function scrapeTrackingData(trackingNumber) {
       
     }, trackingNumber);
     
-    console.log(`✅ Successfully scraped data from Track24.net for ${trackingNumber}`);
+    console.log(`✅ Successfully scraped data for ${trackingNumber}`);
     console.log(`📊 Carrier: ${trackingData.carrier}, Status: ${trackingData.status}, Location: ${trackingData.lastLocation}, Events: ${trackingData.events?.length || 0}`);
     
     // Keep browser open for a moment to allow observation of successful extraction
@@ -536,9 +520,9 @@ async function scrapeTrackingData(trackingNumber) {
     return {
       found: false,
       trackingNumber: trackingNumber,
-      error: `Failed to retrieve real-time data from Track24.net: ${error.message}`,
+      error: `Failed to retrieve real-time data: ${error.message}`,
       isReal: false,
-      suggestion: 'Please check the tracking number and try again, or visit track24.net directly'
+      suggestion: 'Please check the tracking number and try again, or visit directly'
     };
     
   } finally {
